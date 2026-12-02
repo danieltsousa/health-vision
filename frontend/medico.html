@@ -252,6 +252,26 @@
     .btn-alta-medica:hover { background-color: #0056b3; }
     .btn-alta-medica:active { transform: translateY(1px); }
 
+    .btn-uti-medica {
+      width: 100%;
+      min-height: 50px;
+      margin-top: 12px;
+      background-color: #c62828;
+      color: #ffffff;
+      border: none;
+      border-radius: 4px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      display: none;
+      transition: background-color 0.2s, transform 0.1s;
+    }
+
+    .btn-uti-medica:hover { background-color: #b71c1c; }
+    .btn-uti-medica:active { transform: translateY(1px); }
+
     .resumo-paciente-box {
       background: #fdfbf7;
       border: 1px solid #e7ded5;
@@ -365,12 +385,11 @@
         <input id="diagnostico" placeholder="Digite o diagnóstico médico...">
       </div>
 
-      <div class="tile tile-white" style="grid-column: span 2;">
-        <label for="medicacao">Medicação Prescrita</label>
-        <select id="medicacao">
-          <option value="">Selecione a medicação</option>
-        </select>
-      </div>
+<div class="tile tile-white" style="grid-column: span 2;">
+  <label for="medicacao">Medicação Prescrita (Selecione do estoque ou digite livremente)</label>
+  <input type="text" id="medicacao" list="lista-sugestoes-med" placeholder="Digite o nome do medicamento ou selecione na lista..." autocomplete="off">
+  <datalist id="lista-sugestoes-med"></datalist>
+</div>
 
       <div class="tile tile-white tile-large" style="grid-column: span 2;">
         <label for="obs">Conduta Médica & Observações</label>
@@ -385,6 +404,10 @@
 
     <button id="btn-alta" onclick="irParaFormularioAlta()" class="btn-alta-medica">
       📋 Encaminhar para Alta Médica
+    </button>
+
+    <button id="btn-uti" onclick="irParaFormularioUTI()" class="btn-uti-medica">
+      🚨 Encaminhar para UTI
     </button>
 
   </main>
@@ -508,6 +531,7 @@ function selecionar(index) {
   }
 
   document.getElementById("btn-alta").style.display = "block";
+  document.getElementById("btn-uti").style.display = "block";
 
   if (t.alergia && t.alergia.toLowerCase() !== "nenhuma" && t.alergia.toLowerCase() !== "nao") {
     alert("⚠️ ATENÇÃO: Paciente possui alergia informada na triagem: " + t.alergia);
@@ -528,19 +552,52 @@ function irParaFormularioAlta() {
   window.location.href = url;
 }
 
-function carregarMedicacoes() {
+function irParaFormularioUTI() {
+  const pacienteId = document.getElementById("paciente_id").value;
+  const paciente = document.getElementById("paciente").value;
+  const diagnostico = document.getElementById("diagnostico").value;
+
+  if (!paciente) {
+    alert("Selecione um paciente na fila primeiro.");
+    return;
+  }
+
+  const url = `uti.html?id=${encodeURIComponent(pacienteId)}&paciente=${encodeURIComponent(paciente)}&diagnostico=${encodeURIComponent(diagnostico)}`;
+  window.location.href = url;
+}
+
+async function carregarMedicacoes() {
+  const datalist = document.getElementById("lista-sugestoes-med");
+  datalist.innerHTML = "";
+
+  try {
+    // Busca o estoque atualizado da farmácia
+    const res = await fetch("/api/farmacia/estoque");
+    if (res.ok) {
+      const estoque = await res.json();
+      estoque.forEach(med => {
+        const option = document.createElement("option");
+        // O value será o texto inserido no campo quando o médico clicar na sugestão
+        option.value = `${med.nome} (${med.principioAtivo}) - Disp: ${med.quantidade} ${med.apresentacao || 'un.'}`;
+        datalist.appendChild(option);
+      });
+      return;
+    }
+  } catch (err) {
+    console.warn("Tentando rota alternativa de medicações...");
+  }
+
+  // Fallback caso use a rota antiga /lista-medicacoes
   fetch("/lista-medicacoes")
     .then(r => r.json())
     .then(data => {
-      const select = document.getElementById("medicacao");
-      select.innerHTML = `<option value="">Selecione a medicação</option>`;
       data.forEach(med => {
         const option = document.createElement("option");
         option.value = med;
-        option.textContent = med;
-        select.appendChild(option);
+        datalist.appendChild(option);
       });
-    });
+    })
+    .catch(err => console.error("Erro ao carregar sugestões:", err));
 }
 
 function salvar() {
@@ -582,6 +639,7 @@ function salvar() {
     document.getElementById("obs").value = "";
     document.getElementById("box-resumo-paciente").style.display = "none";
     document.getElementById("btn-alta").style.display = "none";
+    document.getElementById("btn-uti").style.display = "none";
     pacienteSelecionado = null;
     
     // Recarrega a fila para remover o paciente imediatamente da tela
